@@ -2,7 +2,7 @@
 Type=Application
 Name=Equibop
 Comment=Equibop autostart script
-Exec=sh -c "sleep 10; exec /usr/lib/electron43/electron /usr/lib/equibop/app.asar"
+Exec=sh -c "sleep 10; exec equibop"
 StartupNotify=false
 Terminal=false
 Icon=equibop

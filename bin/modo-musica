@@ -4,6 +4,7 @@
 #   - touch del XENEON prendido (normalmente va apagado: en juegos/pantalla completa escondía el mouse)
 #   - apaga el LG y el ASUS (DPMS, sin que el mouse/teclado los prendan) y cierra sus fondos animados
 #   - abre Cider si no está abierto, lo muestra en el XENEON (workspace especial "music", regla de rules.lua), en pantalla completa y en inmersivo
+#     (inmersivo táctil «Nero XENEON» desde 11-20; volver al de Cider: `cider-inmersivo antes`)
 TOUCH=wch.cn-touchscreen
 XENEON=DP-3
 APAGAR=(DP-1 DP-2)   # LG y ASUS
@@ -39,6 +40,9 @@ hay_cider() { hyprctl clients -j | jq -e 'any(.[]; .class | ascii_downcase == "c
 recien=0
 if ! hay_cider; then
     recien=1
+    # 11-20: el inmersivo táctil «Nero XENEON» (o el de antes): se elige con `cider-inmersivo nuevo|antes`; aquí solo se
+    # aplica lo elegido a la config de Cider mientras está cerrado (~/Nero/cider-xeneon/LEEME.md)
+    [ -x ~/.local/bin/cider-inmersivo ] && ~/.local/bin/cider-inmersivo asegurar >/dev/null 2>&1 || true
     # 11-13: abrirlo POR HYPRLAND (su entorno). Lanzado desde ssh/VS Code/Claude el zygote de Cider truena (SIGTRAP) y nunca sale ventana.
     hyprctl eval 'hl.dispatch(hl.dsp.exec_cmd("flatpak run --branch=stable --arch=x86_64 --command=cider-wrapper sh.cider.Cider"))' >/dev/null
     for i in $(seq 1 60); do hay_cider && break; sleep 0.5; done

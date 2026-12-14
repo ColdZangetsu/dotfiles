@@ -8,6 +8,7 @@ import qs.utils
 import qs.modules.bar.popouts as BarPopouts
 import qs.services
 import qs.modules.tsuka as TsukaMod
+import qs.modules.tybw as TybwMod
 
 Item {
     id: root
@@ -34,6 +35,34 @@ Item {
     readonly property int alcance: tsuka && content.item ? (content.item.alcance ?? 0) : 0
     readonly property real alcanceY: tsuka && content.item ? (content.item.alcanceY ?? 0) : 0
     readonly property real alcanceAlto: tsuka && content.item ? (content.item.alcanceAlto ?? 0) : 0
+    // 11-22 Zangetsu TYBW: la espada de ESTE monitor (TybwConf: "barra" tsuka | tybw | turno). Turno = sale la que está
+    // (Tsuka se retira como en pantalla completa; Zangetsu sale cada hoja por su extremo) y después se carga la otra,
+    // que hace su entrada. Nunca se ven las dos. Con "activa": false manda la barra de siempre, como antes.
+    readonly property string espadaQuiere: TybwConf.espadaDe(screen?.name ?? "")
+    property string espada: espadaQuiere
+    property bool turnoFuera: false
+    onEspadaQuiereChanged: {
+        if (espadaQuiere === espada) {
+            turnoEspera.stop();
+            turnoFuera = false;
+            return;
+        }
+        if (!tsuka || disabled || tsukaFuera || !content.item) {
+            espada = espadaQuiere;
+            return;
+        }
+        turnoFuera = true;
+        turnoEspera.interval = !Espada.mov ? 0 : espada === "tybw" ? 300 : 500;
+        turnoEspera.restart();
+    }
+    Timer {
+        id: turnoEspera
+        onTriggered: {
+            root.espada = root.espadaQuiere;
+            root.turnoFuera = false;
+        }
+    }
+
     // pantalla completa: Tsuka se queda cargada ~0.5 s para cerrar el ojo y retirarse; luego se descarga (cero costo)
     property bool tsukaFuera: fullscreen
     onFullscreenChanged: {
@@ -138,7 +167,18 @@ Item {
 
         active: root.tsuka ? (!root.disabled && !root.tsukaFuera) : root.shouldBeVisible
 
-        sourceComponent: root.tsuka ? tsukaComp : barraDeSiempre
+        sourceComponent: root.tsuka ? (root.espada === "tybw" ? tybwComp : tsukaComp) : barraDeSiempre
+    }
+
+    // 11-22 turnar a mano desde Tsuka: clic medio arriba (pomo/cabeza). Solo toma el botón medio: lo demás pasa a Tsuka.
+    MouseArea {
+        visible: root.tsuka && root.espada === "tsuka" && !root.disabled
+        x: 0
+        y: 0
+        width: root.contentWidth
+        height: 56
+        acceptedButtons: Qt.MiddleButton
+        onClicked: TybwConf.turnar(root.screen.name)
     }
 
     Component {
@@ -160,7 +200,20 @@ Item {
             width: root.contentWidth
             screen: root.screen
             screenState: root.screenState
+            fullscreen: root.fullscreen || root.turnoFuera
+            popouts: root.popouts
+        }
+    }
+
+    Component {
+        id: tybwComp
+
+        TybwMod.Tybw {
+            width: root.contentWidth
+            screen: root.screen
+            screenState: root.screenState
             fullscreen: root.fullscreen
+            turnoFuera: root.turnoFuera
             popouts: root.popouts
         }
     }

@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.components.misc
+import qs.services
 
 Scope {
     property alias lock: lock
@@ -18,6 +19,13 @@ Scope {
             lock: lock
             pam: pam
         }
+    }
+
+    // 11-19 Nero recargada: nada se anima con la sesión bloqueada
+    Binding {
+        target: TsukaConf
+        property: "bloqueada"
+        value: lock.locked
     }
 
     Pam {

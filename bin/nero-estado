@@ -8,6 +8,7 @@
   nero-estado avance 73                   solo cambia el avance del encargo en curso
   nero-estado escribio "Ya quedó el respaldo."          + lo agrega a mensajes.jsonl
   nero-estado leido                       marca todo leído; si estaba en escribio, pasa a vigila
+  nero-estado leido "texto exacto"        solo marca ese mensaje (lo usa el ojo de Rollo: Ovi ya volvió a escribirle)
   nero-estado                             imprime el estado actual (y cuántos sin leer)
 
 Escribe ~/.local/state/nero/estado (JSON {estado, texto, hora, avance?}) y
@@ -115,12 +116,15 @@ def main() -> int:
         fcntl.flock(candado, fcntl.LOCK_EX)
 
         if orden == "leido":
+            solo = " ".join(resto).strip()
             lista = leer_mensajes()
-            if any(not m.get("leido") for m in lista):
-                for m in lista:
+            cuales = [m for m in lista if not m.get("leido") and (not solo or m.get("texto") == solo[:600])]
+            if cuales:
+                for m in cuales:
                     m["leido"] = True
                 guardar_mensajes(lista)
-            if leer_estado().get("estado") == "escribio":
+            d = leer_estado()
+            if d.get("estado") == "escribio" and (not solo or d.get("texto") == solo[:240]):
                 guardar_estado("vigila", "")
             return 0
 

@@ -55,13 +55,13 @@ quien_pid() {
 
 # gema stream; $1 = sesiones NVENC (de la llamada a nvidia-smi que ya se hizo; vacío = no se sabe)
 vigia_stream() {
-    local enc=$1 l q p que=() n
+    local enc=$1 l q p que=() n nportal=0
     # 1) capturas del portal: nodo xdph → link → nodo consumidor → cliente → pid
     while IFS=$'\t' read -r n p; do
         [ -n "$n" ] || continue
         if [ -n "$p" ]; then q=$(quien_pid "$p"); else q="compartiendo pantalla"; fi
         log "stream: portal $n ← pid ${p:--} = $q"
-        que+=("$q")
+        que+=("$q"); [ -n "$p" ] && nportal=$((nportal + 1))
     done < <(timeout 5 pw-dump 2>/dev/null | jq -r '
         [.[] | select(.type == "PipeWire:Interface:Node" and ((.info.props["node.name"] // "") | (startswith("xdph-streaming-") or . == "xdg-desktop-portal-hyprland")))] as $src
         | [.[] | select(.type == "PipeWire:Interface:Link")] as $links
@@ -94,6 +94,30 @@ vigia_stream() {
     local t= x
     for x in "${que[@]}"; do [[ " · $t · " == *" · $x · "* ]] || t=${t:+$t · }$x; done
     if [ -n "$t" ]; then gema stream 1 "$t"; else gema stream 0 "nadie"; fi
+    stream_json "$t" "$nportal"
+}
+
+# 11-19 «Nero recargada»: ~/.local/state/nero/stream.json = {"discord": bool, "monitores": ["DP-2"], "que": "…"}
+# monitores = qué salida eligió el portal para las $2 capturas vivas; se lee del diario de xdg-desktop-portal-hyprland
+# («[sc] Selection output: [SELECTION]r/screen:DP-2» al elegir, «Restore token v3 … DP-2 …» al reusar el permiso; cada
+# «Sharing initialized» confirma la última). Ventana o región que no se sabe = [] (la barra la pone en LG y ASUS).
+stream_json() {
+    local t=$1 n=${2:-0} mons="[]" pid
+    if (( n > 0 )) && pid=$(systemctl --user show -p MainPID --value xdg-desktop-portal-hyprland 2>/dev/null) && (( pid > 0 )); then
+        mons=$(timeout 3 journalctl --user _PID="$pid" -o cat -n 600 --no-pager 2>/dev/null | awk -v n="$n" '
+            /\[sc\] Selection output:/ { s=$0; sub(/.*\//, "", s); if (s ~ /^screen:/) { sub(/^screen:/, "", s); p=s } else if (s ~ /^region:/) { sub(/^region:/, "", s); sub(/@.*/, "", s); p=s } else p="?" }
+            /Restore token v3 .*with data:/ { p="?"; for (i = 1; i <= NF; i++) if ($i ~ /^(DP|HDMI|eDP|DVI|STREAM|HEADLESS)/) p=$i }
+            /Sharing initialized/ { v[++k]=p }
+            END { o=""; for (i = (k - n + 1 > 1 ? k - n + 1 : 1); i <= k; i++) { if (v[i] == "?") { o="?"; break } if (index(" " o " ", " " v[i] " ") == 0) o=o " " v[i] } print o }')
+        log "stream: monitores del portal = ${mons:-?}"
+        if [[ $mons == *"?"* || -z ${mons// } ]]; then mons="[]"
+        else mons=$(printf '%s\n' $mons | jq -R . | jq -sc .); fi
+    fi
+    local d=false; [[ $t == *Discord* ]] && d=true
+    local f="${XDG_STATE_HOME:-$HOME/.local/state}/nero/stream.json"
+    local nuevo; nuevo=$(jq -nc --argjson d "$d" --argjson m "$mons" --arg q "$t" '{discord: $d, monitores: $m, que: $q}')
+    [ "$(cat "$f" 2>/dev/null)" = "$nuevo" ] && return 0
+    printf '%s\n' "$nuevo" > "$f.tmp" && mv -f "$f.tmp" "$f"
 }
 
 if [ "$SOLO" = stream ]; then
@@ -151,9 +175,11 @@ if [ "$a_musica" = active ]; then gema musica 1 "encendido · luces al ritmo"; e
 # Misma regla que tenía govee-juego-vigilante: Steam/Proton (steam_app_*), gamescope, Minecraft, Wine (.exe).
 [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] || export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -1)
 juego=$(timeout 3 hyprctl clients -j 2>/dev/null | jq -r 'first(.[] | (.class // "") as $k
-    | select(($k | startswith("steam_app_")) or $k == "gamescope" or ($k | startswith("Minecraft")) or ($k | ascii_downcase | endswith(".exe")))
+    | select(($k | startswith("steam_app_")) or $k == "gamescope" or ($k | ascii_downcase | contains("minecraft")) or ($k | ascii_downcase | endswith(".exe")))
     | (if (.title // "") != "" then .title else $k end))' 2>/dev/null)
-if [ -n "$juego" ]; then gema juego 1 "jugando · ${juego:0:40}"; else gema juego 0 "sin partida"; fi
+# 11-19: si corre nero-vigia-juego (socket de Hyprland, al momento) la gema la escribe él (el cliente de LoL ya no cuenta)
+if systemctl --user -q is-active nero-vigia-juego 2>/dev/null; then log "juego: lo lleva nero-vigia-juego"
+elif [ -n "$juego" ]; then gema juego 1 "jugando · ${juego:0:40}"; else gema juego 0 "sin partida"; fi
 
 if [ "$a_apag" != active ]; then gema apagado 0 "sin armar"
 elif [ -e "$XDG_RUNTIME_DIR/apagado-auto/cancelado" ]; then gema apagado 0 "cancelado hasta que la uses"

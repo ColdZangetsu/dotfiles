@@ -1,0 +1,13 @@
+[Unit]
+Description=Vigía de juego de Tsuka (Nero recargada): socket de eventos de Hyprland -> ~/.local/state/nero/juego.json
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/nero-vigia-juego
+Restart=on-failure
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

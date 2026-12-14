@@ -11,6 +11,7 @@ hl.config({
         disable_hyprland_logo = true,
         force_default_wallpaper = 0,
         background_color = "rgb(000000)",
+        disable_watchdog_warning = true,  -- 11-19: el greeter arranca Hyprland directo (para el respaldo agreety); sin el aviso de start-hyprland
     },
     animations = { enabled = false },
     ecosystem = { no_update_news = true, no_donation_nag = true },

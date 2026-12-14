@@ -228,4 +228,5 @@ xdg-user-dirs
 xfsprogs
 xl2tpd
 ydotool
+yt-dlp
 zoxide

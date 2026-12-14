@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.utils
 
 // 11-15 Tsuka + Saya (diseño final de Fable, COMUN.md §6 y §11). Ver TSUKA-SAYA.md en la raíz de esta copia.
 // - Interruptor: ~/.config/caelestia/tsuka.json (se vigila: cambia en vivo, sin reiniciar)
@@ -15,7 +16,8 @@ Singleton {
 
     readonly property string home: Quickshell.env("HOME")
     readonly property string rutaInterruptor: home + "/.config/caelestia/tsuka.json"
-    readonly property string dirNero: home + "/.local/state/nero"
+    // NERO_ESTADO_DIR: el banco de pruebas apunta a otra carpeta (estado, gemas, juego.json, stream.json simulados)
+    readonly property string dirNero: Quickshell.env("NERO_ESTADO_DIR") || home + "/.local/state/nero"
     readonly property string comando: home + "/.local/bin/nero-estado"
 
     // ── interruptor ──
@@ -47,6 +49,32 @@ Singleton {
     readonly property int hojaFps: typeof conf.hojaFps === "number" ? Math.max(1, Math.min(120, conf.hojaFps)) : 12
     readonly property var elementos: conf.elemento && typeof conf.elemento === "object" ? conf.elemento : ({ "DP-1": "fuego" })
     readonly property bool respiroMinuto: conf.respiroMinuto === true
+    // 11-18 ojo «la rendija» a color + logo con su cara (Lyra, diseno-fable/ojo-logo-final). Encendido por omisión:
+    //   "ojoRendija": false -> el ojo v3 de antes (iris del eco) y el logo de siempre (SysInfo.osLogo = nero.png)
+    readonly property bool ojoRendija: conf.ojoRendija !== false
+    //   "ojoParpadeo": false -> sin parpadeo automático (solo al clic); es su único costo en reposo (~0.2 % por monitor)
+    //   "ojoVivo": false     -> sin los ciclos de trabaja/escribió/escucha (abre, cambia de cara y se queda quieta)
+    readonly property bool ojoParpadeo: conf.ojoParpadeo !== false
+    readonly property bool ojoVivo: conf.ojoVivo !== false
+    // 11-19 «Nero recargada» (Lyra, diseno-fable/nero-juega-recargada/final): Nero asomada en la placa del ojo con juego
+    // en ventana / cliente, fija con pantalla completa, de desprecio con stream de Discord. NeroRecargada.qml + Recargada.qml.
+    //   "neroRecargada": false -> la rendija fija de «juega» de antes (sin ventanita, sin costo)
+    readonly property bool neroRecargada: ojoRendija && conf.neroRecargada !== false
+    // 11-21 «Nero música» (Lyra, diseno-fable/nero-musica): con Cider sonando, Nero con audífonos (NeroRecargada.situacion).
+    //   "neroMusica": false -> como antes (sin música; la ventanita ni se entera)
+    readonly property bool neroMusica: neroRecargada && conf.neroMusica !== false
+    // 11-22 sprites de Veo (videos de Gemini) en la chismosa/fija/desprecio y en la rendija, donde haya uno registrado en
+    // assets/nero/veo/veo.json (boceto registrar-veo.py); donde no, el arte de antes.
+    //   "neroVeo": false -> todo como antes (títere por capas y arte de SD)
+    readonly property bool neroVeo: ojoRendija && conf.neroVeo !== false
+    // retrato vivo: la foto de la placa (Tsuka) y del detalle (Saya) cambia con el estado; px = lado real en pixeles
+    function logo(px: real): string {
+        if (!ojoRendija)
+            return SysInfo.osLogo;
+        const n = { trabaja: "-trabaja", escribio: "-escribio", escucha: "-escucha", juega: "-juega" }[estadoVisto] ?? "";
+        const t = [26, 34, 52, 68].find(v => v >= px - 0.5) ?? 68;
+        return Qt.resolvedUrl(`${Quickshell.shellDir}/assets/nero/logo/logo-nero${n}-${t}.png`);
+    }
     // la hoja viva se congela en modo trabajo (pantallas apagadas / STREAM al iPad) y tras 3 min sin actividad
     // (lo mismo que tarda en bloquearse; también cubre el apagado de pantallas a los 5 min)
     readonly property bool enTrabajo: (gemas.casa?.v ?? 1) === 0
@@ -68,6 +96,10 @@ Singleton {
     // ── Nero ──
     // duerme | vigila | escucha | trabaja | escribio
     property string estado: "vigila"
+    // 11-18: con partida (gema juego / GameMode) Nero te ve jugar: estado «juega» (cuadro fijo; todo lo demás en pausa).
+    // Un mensaje sin leer (escribio) o la voz (escucha) siguen ganando.
+    readonly property bool jugando: (gemas.juego?.v ?? 0) > 0 || GameMode.enabled || juego.juego !== "nada"
+    readonly property string estadoVisto: jugando && estado !== "escribio" && estado !== "escucha" ? "juega" : estado
     property string texto: ""
     property real hora: 0
     property int avance: -1
@@ -214,6 +246,37 @@ Singleton {
         onFileChanged: reload()
         onLoaded: root.leerMensajes(text())
         onLoadFailed: root.leerMensajes("")
+    }
+
+    // ── 11-19 juego y stream para «Nero recargada» (los escriben nero-vigia-juego y nero-vigias stream; sin sondeo) ──
+    //   juego.json  {"juego": "nada|cliente|ventana|completa", "monitor": "DP-2", "foco": bool, "nombre": "…"}
+    //   stream.json {"discord": bool, "monitores": ["DP-2"] (vacío = no se sabe), "que": "…"}
+    property var juego: ({ juego: "nada", monitor: "", foco: false, nombre: "" })
+    property var stream: ({ discord: false, monitores: [], que: "" })
+    property bool bloqueada: false      // lo pone modules/lock/Lock.qml
+    function leeJson(t: string, def: var): var {
+        try {
+            const d = JSON.parse(t || "null");
+            return d && typeof d === "object" ? Object.assign({}, def, d) : def;
+        } catch (e) {
+            return def;
+        }
+    }
+    FileView {
+        path: root.dirNero + "/juego.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.juego = root.leeJson(text(), { juego: "nada", monitor: "", foco: false, nombre: "" })
+        onLoadFailed: root.juego = { juego: "nada", monitor: "", foco: false, nombre: "" }
+    }
+    FileView {
+        path: root.dirNero + "/stream.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.stream = root.leeJson(text(), { discord: false, monitores: [], que: "" })
+        onLoadFailed: root.stream = { discord: false, monitores: [], que: "" }
     }
 
     // ── gemas: {nombre: {v: 0|1|2, t: "texto"}} ──

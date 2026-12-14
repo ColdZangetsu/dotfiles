@@ -68,18 +68,16 @@ hl.bind("SUPER + mouse_up", ws_monitor(-1))
 -- Claude Code en su propio workspace especial (con su icono en la barra)
 local fn = require("utils.functions")
 -- 11-11: el workspace de Claude ahora es VS Code (Claude corre en su terminal)
-hl.window_rule({ match = { class = "^code-oss$" }, workspace = "special:claude" })
 -- 11-11: VS Code más transparente que el resto (0.95) para que se vea el fondo
-hl.window_rule({ match = { class = "^code-oss$", fullscreen = false }, opacity = "0.80 override 0.74 override" })   -- 11-12 receta Fable (antes 0.85/0.80)
 
 -- Super + A: mostrar/ocultar el workspace de Claude (lo abre si no está corriendo)
 -- (antes Super+C; desde 2026-10-21 Super+C = hablarle a Nero por voz)
-hl.bind("SUPER + A", fn.toggle("claude"))
+hl.bind("SUPER + A", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/rollo alternar --remoto"))
 
 -- Super + C: Nero por voz (graba, pregunta a la sesión fija del bot de WhatsApp y contesta
 -- en voz alta); otra vez mientras escucha/piensa = cancelar. ~/.local/bin/nero-voz
 -- 11-11: Super+C vuelve a ser Claude (VS Code); "oye Nero"/voz de la PC desactivados, la voz vive en Zangetsu
-hl.bind("SUPER + C", fn.toggle("claude"))
+hl.bind("SUPER + C", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/rollo alternar --remoto"))
 
 -- Super + Alt + C: PRUEBA Gemini Live (10-23), "llamada" en tiempo real con Nero; otra vez = colgar
 hl.bind("SUPER + ALT + C", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/nero-live"))
@@ -149,9 +147,13 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/arranque-remoto-sesion")
 end)
 
--- 11-12: VS Code arranca con la sesión; al abrir ~/Nero su tarea "Nero remoto" levanta Claude Remote Control (.vscode/tasks.json)
+-- 11-18: Rollo es la terminal de Claude de diario ("Nero Linux" con Remote Control). Antes: VS Code + tarea "Nero remoto".
+-- 11-18: el cuadro de contraseña (pkexec) salía DEBAJO de Rollo (fijado) y no se podía escribir/clickear:
+-- se fija también, se manda al centro del LG (fuera de Rollo) y se queda con el foco. VS Code desinstalado este día.
+hl.window_rule({ match = { class = "^polkit-gnome-authentication-agent-1$" }, float = true, pin = true, stay_focused = true, monitor = "DP-1", move = "924 596" })
+hl.window_rule({ match = { class = "^rollo$" }, float = true, pin = true, no_anim = true, no_shadow = true, rounding = 0, border_size = 0, no_dim = true, opacity = "1.0 override 1.0 override" })
 hl.on("hyprland.start", function()
-    hl.exec_cmd("sh -c 'sleep 12; exec code " .. os.getenv("HOME") .. "/Nero'")
+    hl.exec_cmd("sh -c 'sleep 12; exec " .. os.getenv("HOME") .. "/.local/bin/rollo --remoto'")
 end)
 
 -- Reloj del XENEON (hora + ZANGETSU + notificaciones), debajo de las ventanas: ~/.config/quickshell/reloj

@@ -1,0 +1,183 @@
+#!/usr/bin/python3 -I
+# Vigía de juego para «Nero recargada» (Tsuka, 2026-11-19). Escucha el socket de eventos de Hyprland (.socket2.sock;
+# en reposo no hace NADA: bloqueado en recv) y, cuando algo cambia (ventana abre/cierra/se mueve, pantalla completa,
+# foco, escritorio), junta la ráfaga 0.25 s y pregunta UNA vez clientes + monitores por el socket de control.
+#
+# Escribe ~/.local/state/nero/juego.json (atómico, solo si cambió):
+#   {"juego": "nada|cliente|ventana|completa", "monitor": "DP-2", "foco": true, "nombre": "Minecraft"}
+#     cliente  = cliente de LoL / Riot / lanzador de Minecraft abierto, sin partida
+#     ventana  = juego abierto en ventana (o en un escritorio que no se ve)
+#     completa = juego a pantalla completa (fullscreen 2) en el escritorio visible de su monitor
+#     foco     = la ventana activa es el juego (o el cliente)
+# y la gema juego al momento (nero-gema juego 1 "jugando · …" solo con partida: ventana o completa).
+#
+#   nero-vigia-juego          demonio (lo lanza nero-vigia-juego.service)
+#   nero-vigia-juego -v       una pasada: dice lo que ve y sale
+# Quitar: systemctl --user disable --now nero-vigia-juego (la barra vuelve a la rendija fija de «juega»).
+import json, os, socket, subprocess, sys, time, select
+
+ESTADO = os.environ.get("NERO_ESTADO_DIR") or os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "nero")
+ARCHIVO = os.path.join(ESTADO, "juego.json")
+GEMA = os.path.expanduser("~/.local/bin/nero-gema")
+RUN = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+
+CLIENTES = ("riotclientux", "riotclientservices", "riot client", "leagueclient", "minecraft-launcher", "minecraftlauncher")
+EVENTOS = {"openwindow", "closewindow", "movewindow", "movewindowv2", "fullscreen", "activewindowv2", "workspacev2",
+           "focusedmonv2", "activespecialv2", "changefloatingmode", "monitoraddedv2", "monitorremovedv2"}
+
+
+def tipo(c):
+    k = (c.get("class") or c.get("initialClass") or "").lower()
+    if not k:
+        return None
+    if any(k.startswith(p) or p in k for p in CLIENTES):
+        return "cliente"
+    if k.startswith("steam_app_") or k == "gamescope" or "minecraft" in k or k.endswith(".exe"):
+        if k in ("steam.exe", "explorer.exe", "steamwebhelper.exe"):
+            return None
+        return "juego"
+    return None
+
+
+def firma():
+    s = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if s and os.path.exists(os.path.join(RUN, "hypr", s, ".socket.sock")):
+        return s
+    try:
+        d = os.path.join(RUN, "hypr")
+        return max(os.listdir(d), key=lambda n: os.path.getmtime(os.path.join(d, n)))
+    except (OSError, ValueError):
+        return None
+
+
+def pide(sig, cmd):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(3)
+        s.connect(os.path.join(RUN, "hypr", sig, ".socket.sock"))
+        s.sendall(cmd.encode())
+        b = b""
+        while True:
+            x = s.recv(65536)
+            if not x:
+                break
+            b += x
+    return json.loads(b.decode(errors="replace") or "null")
+
+
+def mira(sig):
+    clientes = pide(sig, "j/clients") or []
+    mons = pide(sig, "j/monitors") or []
+    act = pide(sig, "j/activewindow") or {}
+    nombre_mon = {m["id"]: m["name"] for m in mons}
+    visibles = set()
+    for m in mons:
+        visibles.add((m.get("activeWorkspace") or {}).get("name"))
+        e = (m.get("specialWorkspace") or {}).get("name")
+        if e:
+            visibles.add(e)
+    mejor, rango = None, 0
+    for c in clientes:
+        if c.get("hidden") or c.get("mapped") is False:
+            continue
+        t = tipo(c)
+        if not t:
+            continue
+        ws = (c.get("workspace") or {}).get("name")
+        if t == "cliente":
+            r, j = 1, "cliente"
+        elif c.get("fullscreen") == 2 and ws in visibles:
+            r, j = 3, "completa"
+        else:
+            r, j = 2, "ventana"
+        if c.get("address") == act.get("address"):
+            r += 0.5    # a igual clase gana la que tiene el foco
+        if r > rango:
+            rango, mejor = r, (j, c)
+    if not mejor:
+        return {"juego": "nada", "monitor": "", "foco": False, "nombre": ""}
+    j, c = mejor
+    foco = bool(act.get("address")) and tipo(act) is not None
+    nombre = c.get("title") or c.get("class") or ""
+    return {"juego": j, "monitor": nombre_mon.get(c.get("monitor"), ""), "foco": foco, "nombre": nombre[:40]}
+
+
+def escribe(d):
+    os.makedirs(ESTADO, exist_ok=True)
+    nuevo = json.dumps(d, ensure_ascii=False)
+    try:
+        with open(ARCHIVO) as f:
+            if f.read().strip() == nuevo:
+                return False
+    except OSError:
+        pass
+    tmp = ARCHIVO + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(nuevo + "\n")
+    os.replace(tmp, ARCHIVO)
+    return True
+
+
+def gema(d):
+    if os.environ.get("NERO_ESTADO_DIR"):
+        return      # banco de pruebas: no tocar las gemas de verdad
+    if d["juego"] in ("ventana", "completa"):
+        a = [GEMA, "juego", "1", "jugando · " + d["nombre"]]
+    else:
+        a = [GEMA, "juego", "0", "sin partida"]
+    subprocess.run(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def una_vez(sig, ultimo):
+    try:
+        d = mira(sig)
+    except (OSError, ValueError) as e:
+        print("nero-vigia-juego:", e, file=sys.stderr)
+        return ultimo
+    if d != ultimo:
+        escribe(d)
+        if ultimo is None or (d["juego"] in ("ventana", "completa")) != (ultimo["juego"] in ("ventana", "completa")) or d["nombre"] != ultimo["nombre"]:
+            gema(d)
+    return d
+
+
+def demonio():
+    ultimo = None
+    while True:
+        sig = firma()
+        if not sig:
+            time.sleep(5)
+            continue
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(os.path.join(RUN, "hypr", sig, ".socket2.sock"))
+                ultimo = una_vez(sig, ultimo)
+                resto = b""
+                while True:
+                    x = s.recv(65536)
+                    if not x:
+                        break
+                    resto += x
+                    *lineas, resto = resto.split(b"\n")
+                    toca = any(l.split(b">>", 1)[0].decode(errors="replace") in EVENTOS for l in lineas)
+                    if not toca:
+                        continue
+                    # junta la ráfaga (abrir un juego son decenas de eventos)
+                    fin = time.monotonic() + 0.25
+                    while (r := fin - time.monotonic()) > 0:
+                        if select.select([s], [], [], r)[0]:
+                            x = s.recv(65536)
+                            if not x:
+                                break
+                            resto = (resto + x).rsplit(b"\n", 1)[-1]
+                    ultimo = una_vez(sig, ultimo)
+        except OSError as e:
+            print("nero-vigia-juego: socket:", e, file=sys.stderr)
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    if "-v" in sys.argv:
+        sig = firma()
+        print(json.dumps(mira(sig), ensure_ascii=False) if sig else "sin Hyprland")
+    else:
+        demonio()

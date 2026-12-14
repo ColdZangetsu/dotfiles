@@ -1,3 +1,29 @@
-{ "activa": true, "saya": true, "lenguasNero": true, "movimiento": true,
-  "gemasArriba": ["trabajo", "musica", "cine", "juego"],
-  "gemasAbajo": ["zangetsu", "stream", "apagado", "respaldo", "temp"] }
+{
+  "activa": true,
+  "saya": true,
+  "lenguasNero": false,
+  "movimiento": true,
+  "gemasArriba": [
+    "trabajo",
+    "musica",
+    "cine",
+    "juego"
+  ],
+  "gemasAbajo": [
+    "zangetsu",
+    "stream",
+    "apagado",
+    "respaldo",
+    "temp"
+  ],
+  "neroRecargada": true,
+  "neroMusica": true,
+  "neroSuelta": true,
+  "barra": "turno",
+  "turno": "fondo",
+  "espadaPorFondo": {
+    "zangetsu-fable": "tybw",
+    "makima-fable": "tybw",
+    "3712980239": "tybw"
+  }
+}

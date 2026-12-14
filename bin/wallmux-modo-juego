@@ -94,7 +94,7 @@ def is_game_class(cls):
     cls = cls.lower()
     # 11-12: Minecraft (Prism) también cierra los fondos; su clase suele ser "Minecraft 1.21.x" / "Minecraft* …"
     return (cls.startswith("steam_app") or cls.endswith(".exe") or cls == "gamescope"
-            or cls.startswith("minecraft") or cls in NATIVE_GAME_CLASSES)
+            or "minecraft" in cls or cls in NATIVE_GAME_CLASSES)
 
 
 def inhibiting_process_running():

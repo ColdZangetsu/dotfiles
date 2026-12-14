@@ -9,6 +9,7 @@ import "modules/drawers"
 import "modules/background"
 import "modules/areapicker"
 import "modules/lock"
+import "modules/nerosuelta"
 import QtQuick
 import Quickshell
 import qs.services
@@ -36,6 +37,7 @@ ShellRoot {
 
     Shortcuts {}
     BatteryMonitor {}
+    NeroSuelta {}
     IdleMonitors {
         lock: lock
     }

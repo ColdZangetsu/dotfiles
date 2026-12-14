@@ -1326,7 +1326,7 @@ Item {
                         height: 26
                         Image {
                             anchors.fill: parent
-                            source: SysInfo.osLogo
+                            source: TsukaConf.logo(26 * root.dpr)
                             sourceSize: Qt.size(26 * root.dpr, 26 * root.dpr)
                             smooth: false
                         }

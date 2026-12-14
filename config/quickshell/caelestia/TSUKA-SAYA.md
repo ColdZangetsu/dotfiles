@@ -240,3 +240,74 @@ teclado US altgr-intl).
 - `caelestia-permon/update.sh` borra la copia al actualizarse Caelestia: `git -C ~/.config/quickshell checkout -- caelestia/`.
 - Banco de pruebas sin tocar la sesión: Hyprland anidado (`Hyprland -c` con salidas `hyprctl output create headless DP-1…`)
   + una copia del shell con `qs -p`. Allí `hl.dsp.cursor.move` solo entrega movimiento al cambiar de superficie.
+
+## Ojo «la rendija» a color + logo con su cara (11-18, Lyra; commits 226f644, 6b0e8df)
+Diseño: `/mnt/Compartido/Nero/diseno-fable/ojo-logo-final/` (DISENO.md, ojo.js). Capturas del banco: `.../ojo-logo-final/capturas/`.
+- `modules/tsuka/Rendija.qml` (port de ojo.js): ranura en el pomo con los ojos de Nero detrás; cara por estado
+  (vigila de reojo h 9.5 → cursor en la cabeza: h 15 y te voltea a ver · escucha + 3 rayitas · trabaja + línea del eco
+  con barrido · escribió = guiño + destello · duerme = costura). Sigue al cursor, parpadea al clic y solo cada 3.5–8 s.
+  Arte en `assets/nero/ojo` (@1x ASUS/LG, @2x XENEON). Tsuka.qml carga Rendija u Ojo (v3) con un Loader (`id: ojo` es el envoltorio).
+- Logo: `TsukaConf.logo(px)` → `assets/nero/logo/logo-nero[-trabaja|-escribio|-escucha]-<26|34|52|68>.png` según el estado
+  (placa de la cabeza en Tsuka y detalle de Nero en Saya). Bloqueo y dashboard siguen con `nero.png` (no se tocó).
+- **Interruptores en tsuka.json (en vivo):** `"ojoRendija": false` = ojo v3 y logo de siempre · `"ojoParpadeo": false` = sin
+  parpadeo automático · `"ojoVivo": false` = sin ciclos (trabaja/escribió/escucha quietos).
+- **Rendimiento (lección):** con `QSG_RENDER_LOOP=threaded`, CUALQUIER animación de QML en marcha (NumberAnimation,
+  Behavior) hace repintar las ~25 ventanas del shell cada cuadro. Por eso el parpadeo y los ciclos van con `Timer`
+  (solo repinta la ventana de la barra) y los ciclos solo tocan propiedades mientras algo se ve moverse; sin titileo.
+  Banco (4 salidas, hojaViva false, 30 s): vigila 1.6 % (ojo v3: 0.7 %; con NumberAnimation era 6.2 %),
+  trabaja 6.5 %, escucha 8.5 %, escribió 4.2 %. Todo se pausa como la hoja viva (modo trabajo, 3 min inactivo, retirada, pantalla completa).
+- Revertir código: `git -C ~/.config/quickshell revert 6b0e8df 226f644` + reiniciar el shell.
+
+## «Nero recargada»: Nero asomada en la placa del ojo (11-19, Lyra; commit 6f0ec5d)
+Diseño (fuente de verdad): `/mnt/Compartido/Nero/diseno-fable/nero-juega-recargada/final/` (final.html, nero-juega.js, assets/rig.js).
+- `modules/tsuka/Recargada.qml`: port del títere (mismas capas, pivotes, curvas y tiempos). LG = variante B sin brazo,
+  ASUS = pose 1 (brazos cruzados) / pose 2 (cara entre las manos) que se turnan dentro de la rendija, XENEON = manitas
+  en el borde (px físicos, árbol escalado 1/1.6), stream = desprecio (en LG y ASUS). Capas en `assets/nero/recargada/<variante>`;
+  degradados del hueco pintados una vez en `assets/nero/recargada/luz` (`hacer-luz.py`).
+- `services/NeroRecargada.qml`: `situacion(base, salida)` y la «Directora» (cadena LG→ASUS→XENEON cada 4.5–8.5 s, cachada
+  al azar cada 1–6 asomadas por turnos, cambio de pose del ASUS cada 6–12 min y en cada salida).
+- Situaciones: cliente o juego en ventana → chismosas; pantalla completa → LG/ASUS fija (0 Timers), XENEON rendija;
+  stream de Discord → desprecio solo en la salida que comparte el portal (si no se sabe, LG y ASUS); stream + juego:
+  foco en el juego = juego, sin foco = stream. escribió/escucha siguen ganando (rendija). Pausa (quieta, 0 Timers): modo
+  trabajo, 3 min sin actividad, sesión bloqueada (Lock.qml → TsukaConf.bloqueada), barra retirada; pantalla completa en
+  el propio monitor = barra fuera como siempre.
+- Datos: `~/.local/state/nero/juego.json` (nero-vigia-juego.service: socket de eventos de Hyprland, ~0 % en reposo; también
+  escribe la gema juego al momento, solo con partida) y `stream.json` (`nero-vigias stream`: diario de
+  xdg-desktop-portal-hyprland, «Selection output … screen:DP-2» / «Restore token … DP-2»).
+- Ventanita propia `tsuka-nero` (56 × placa, capa Top, sin entrada) mapeada solo mientras ella está afuera; la Rendija de la
+  barra se oculta 150 ms después y reaparece antes de quitarla. Gestos a 24 cuadros/s, respirar/titilar a 4/s.
+- **Interruptor (en vivo):** tsuka.json `"neroRecargada": false` → la rendija fija de «juega» de antes.
+  Sin el vigía: `systemctl --user disable --now nero-vigia-juego` (juego.json se queda en lo último; bórralo o ponlo en «nada»).
+- **Revertir:** `git -C ~/.config/quickshell revert 6f0ec5d` (+ commits de docs) y reiniciar el shell;
+  `git -C ~/.local/bin revert 5aa0b37`; `systemctl --user disable --now nero-vigia-juego`.
+- Banco (11-19): Hyprland anidado con `hl.monitor` DP-1/2/3 + `hyprctl output create headless`, copia del shell con
+  `NERO_ESTADO_DIR=<carpeta>` (estado/gemas/juego.json/stream.json simulados) e `inactivo: false` (sin entrada en el anidado
+  el IdleMonitor la congela a los 3 min). Las salidas headless no traen descripción: neroBase cae al nombre DP-1/2/3.
+
+## «Nero música»: Nero con audífonos mientras suena Cider (11-21, Lyra; diseño diseno-fable/nero-musica/boceto)
+- Música = Cider sonando (MPRIS del flatpak vía `Quickshell.Services.Mpris` en `services/NeroRecargada.qml`; sin sondeo,
+  cualquier reproductor cuyo dbusName/identity diga «cider»). Pausa: se quedan quietas 20 s y vuelve lo normal.
+- `situacion()`: sin juego → las tres `musica` (animadas); cliente/ventana → LG y ASUS chismosas, XENEON DJ animada;
+  pantalla completa → LG y ASUS su fija de juego, XENEON `musicaFija` (DJ fija); stream → LG/ASUS desprecio, XENEON DJ.
+  escribió/escucha siguen ganando (rendija), como en recargada.
+- `Recargada.qml`: variante `mu` = hoja de sprites de Veo (`assets/nero/recargada/mu/`, LEEME.txt; XENEON @1x en px físicos)
+  dentro de un recorte; bucle ida y vuelta, `cuadroMu` a 12 cuadros/s solo con música sonando y la barra sin pausa (pinta solo
+  al cambiar de cuadro). Sale/entra de la rendija con la misma subida del títere; resplandor violeta `luz/fondo-mu-*`.
+- Costo (banco, hoja quieta): +2.2 % de un núcleo con las tres animadas (≈0.75 %/placa); quieta/fija: 0 Timers.
+- **Interruptor (en vivo):** tsuka.json `"neroMusica": false`. IPC: `qs -c caelestia ipc call recargada estado`.
+- **Revertir:** `git -C ~/.config/quickshell revert <commit de Nero música>` y reiniciar el shell.
+
+## Sprites de Veo (videos de Gemini) en la recargada y en la rendija (11-22, Opus; commit ee6a392)
+- Datos: `assets/nero/veo/veo.json` (+ `<clave>@Nx.webp` y `<clave>-fija@Nx.webp`), lo escribe
+  `/mnt/Compartido/Nero/diseno-fable/nero-musica/boceto/registrar-veo.py`; `services/NeroRecargada.qml` lo lee EN VIVO (FileView).
+- `Recargada.qml`: si la pose tiene `chismosa-<lg|asus|asus2|xe>` (o `desprecio-<lg|asus>` en el stream) se pinta el sprite (ida y vuelta,
+  12 cuadros/s, Timer de la música) y el títere se para (sin asomadas/parpadeos); `fija` = su `-fija`. Sin entrada = títere de siempre.
+- 11-22 TRAMOS (Ovi: «que no se esconda tan seguido, de forma aleatoria»): si la entrada trae `"tramos": {reposo: [a, b], cada: [min, max] s,
+  gestos: [{n, ruta: [[desde, hasta], …], peso}]}` (de `boceto/assets/veo-tramos.json` vía registrar-veo.py), el sprite va de ida y vuelta solo
+  en el reposo y cada 25-90 s (al azar, por placa) toca un gesto sorteado por peso, nunca el mismo dos veces seguidas; ≥ 8 s entre gestos de
+  dos placas (`NeroRecargada.ultimoGestoVeo`). Mismo Timer (0 costo extra). Log: «recargada: <base> <clave>: gesto «n»». Sin tramos = como antes.
+- `Rendija.qml`: `rendija-<estado>` reemplaza el arte de SD; ráfaga = una ida y vuelta con el Timer del ciclo, luego quieta en el cuadro 0
+  `cada` s (veo.json). Sin parpadeo de SD encima. Se pausa como los ciclos.
+- Interruptor en vivo: tsuka.json `"neroVeo": false`. IPC: `qs -c caelestia ipc call recargada estado` (lista las claves).
+- Banco 11-22: 3 chismosas animadas ≈ +2.2 % (como la música); ráfaga de rendija en 3 monitores ≈ +6 % mientras dura (~10-20 s cada 20-240 s),
+  menos en promedio que los ciclos de SD. Revertir: `git -C ~/.config/quickshell revert ee6a392` + reiniciar.

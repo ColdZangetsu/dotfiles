@@ -901,14 +901,48 @@ Item {
             }
 
             // ── el ojo de Nero ──
-            Ojo {
+            // 11-18: «la rendija» a color (Rendija.qml) o el ojo v3 de antes (Ojo.qml) con tsuka.json "ojoRendija": false
+            Item {
                 id: ojo
                 y: root.g.ojoC - 22
-                estado: TsukaConf.estado
-                eco: root.eco
-                marco: root.colMango.marcoHex
-                dormido: root.ojoCerrado
-                sobrePomo: pomo.containsMouse
+                width: 56
+                height: 44
+                visible: !root.neroTapa      // 11-19: Nero recargada la tapa con su ventanita
+                property var mira: null
+                property int dur: Espada.dOjo
+                function parpadea(): void {
+                    cargaOjo.item?.parpadea();
+                }
+                Loader {
+                    id: cargaOjo
+                    sourceComponent: TsukaConf.ojoRendija ? cRendija : cOjoV3
+                }
+                Component {
+                    id: cOjoV3
+                    Ojo {
+                        estado: TsukaConf.estado
+                        eco: root.eco
+                        marco: root.colMango.marcoHex
+                        dormido: root.ojoCerrado
+                        sobrePomo: pomo.containsMouse
+                        mira: ojo.mira
+                        dur: ojo.dur
+                    }
+                }
+                Component {
+                    id: cRendija
+                    Rendija {
+                        estado: TsukaConf.estadoVisto
+                        eco: root.eco
+                        marco: root.colMango.marcoHex
+                        dormido: root.ojoCerrado
+                        sobrePomo: pomo.containsMouse
+                        mira: ojo.mira
+                        dur: ojo.dur
+                        dpr: root.dpr
+                        pausa: TsukaConf.enTrabajo || TsukaConf.inactivo || root.retiro > 0.99 || root.fullscreen || root.valorGema("juego") > 0
+                    }
+                }
             }
             MouseArea {
                 id: pomo
@@ -1285,7 +1319,7 @@ Item {
                         movimiento: Espada.mov
                         viva: TsukaConf.hojaViva
                         fps: TsukaConf.hojaFps
-                        pausa: TsukaConf.enTrabajo || TsukaConf.inactivo || root.retiro > 0.99 || root.fullscreen
+                        pausa: TsukaConf.enTrabajo || TsukaConf.inactivo || root.retiro > 0.99 || root.fullscreen || root.valorGema("juego") > 0
 
                         // encima del material: filo y marcas (vista), se mueven con la hoja
                         Image {
@@ -1319,6 +1353,89 @@ Item {
         enabled: TsukaConf.respiroMinuto && !!root.hv && root.conFoco
         function onMinutesChanged(): void {
             root.hv.pulso(1600, 0.5);
+        }
+    }
+
+    // ════════════════════ 11-19 «Nero recargada»: Nero asomada en la placa del ojo (su propia ventanita) ════════════════════
+    // Diseño de Lyra: /mnt/Compartido/Nero/diseno-fable/nero-juega-recargada/final/. Recargada.qml (el títere) y
+    // services/NeroRecargada.qml (qué sale en cada monitor + la cadena de asomadas). Interruptor: tsuka.json "neroRecargada".
+    // La ventanita (56 × la placa, capa Top, sin entrada) solo se mapea mientras ella está afuera o entrando/saliendo;
+    // entonces la Rendija de la barra se oculta (150 ms después de mapear, para que no se vea el hueco) y al volver
+    // adentro se muestra ANTES de quitar la ventanita (las dos pintan lo mismo en ese instante).
+    readonly property string neroBase: {
+        const d = monitor?.lastIpcObject?.description ?? "";
+        if (d.indexOf("XENEON") >= 0)
+            return "xe";
+        if (d.indexOf("LG") >= 0)
+            return "lg";
+        if (d.indexOf("ASUS") >= 0 || d.indexOf("XG27") >= 0)
+            return "asus";
+        // sin descripción (banco de pruebas con salidas headless): por nombre, como están conectados
+        return ({ "DP-1": "lg", "DP-2": "asus", "DP-3": "xe" })[root.screen?.name ?? ""] ?? "";
+    }
+    readonly property var neroItem: cargaNero.item ? cargaNero.item.nero : null
+    readonly property bool neroOcupa: neroItem?.ocupa ?? false
+    property bool neroTapa: false
+    onNeroOcupaChanged: {
+        if (neroOcupa) {
+            tNeroTapa.restart();
+        } else {
+            tNeroTapa.stop();
+            neroTapa = false;
+            tNeroSuelta.restart();
+        }
+    }
+    Timer {
+        id: tNeroTapa
+        interval: 150
+        onTriggered: root.neroTapa = root.neroOcupa
+    }
+    Timer {
+        id: tNeroSuelta
+        interval: 200
+    }
+    LazyLoader {
+        id: cargaNero
+        active: root.listo && TsukaConf.neroRecargada && root.neroBase !== ""
+
+        PanelWindow {
+            id: ventanaNero
+            property alias nero: nero
+            screen: root.screen
+            visible: root.neroOcupa || tNeroSuelta.running
+            anchors.left: true
+            anchors.top: true
+            margins.top: Math.max(0, root.g.ojoC - 22 - (root.neroBase === "xe" ? 0 : 14))
+            implicitWidth: 56
+            implicitHeight: Math.ceil(nero.height)
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.namespace: "tsuka-nero"
+            mask: Region {}
+            Component.onCompleted: Hypr.extras.batchMessage([`eval hl.layer_rule({ match = { namespace = "tsuka-nero" }, no_anim = true })`])
+
+            Item {
+                x: -80 * root.retiro
+                width: 56
+                height: ventanaNero.height
+                visible: root.retiro < 1
+                clip: true
+
+                Recargada {
+                    id: nero
+                    base: root.neroBase
+                    dpr: root.dpr
+                    modo: root.ojoCerrado ? "rendija" : NeroRecargada.situacion(root.neroBase, root.screen?.name ?? "")
+                    pausa: !Espada.mov || TsukaConf.enTrabajo || TsukaConf.inactivo || TsukaConf.bloqueada || root.retiro > 0.99 || root.fullscreen
+                    arteHoy: cargaOjo.item?.arte ?? "juega"
+                    altoHoy: root.ojoCerrado ? 0.01 : (TsukaConf.estadoVisto === "vigila" ? 9.5 : 20)
+                    cLabioHoy: cargaOjo.item?.cLabio ?? "#e8decc"
+                    cLabioBajoHoy: cargaOjo.item?.cLabioBajo ?? "#8f8a80"
+                    cPernoHoy: cargaOjo.item?.cPerno ?? "#3a3630"
+                    veloHoy: cargaOjo.item?.sombra ?? 0.22
+                }
+            }
         }
     }
 
@@ -1435,7 +1552,7 @@ Item {
                             id: retrato
                             width: root.compacta ? 26 : 34
                             height: width
-                            source: SysInfo.osLogo
+                            source: TsukaConf.logo(width * root.dpr)
                             sourceSize: Qt.size(width * root.dpr, width * root.dpr)
                             smooth: false
                             layer.enabled: true

@@ -15,6 +15,14 @@ hl.config({
             disable_while_typing = vars.touchpadDisableTyping,
             scroll_factor        = vars.touchpadScrollFactor,
         },
+
+        -- 11-21: el touch REAL del XENEON es otro dispositivo ("wch.cn-touchscreen-1"; el de abajo es su interfaz
+        -- de mouse/rueda). Sin salida fija Hyprland mandaba el toque al monitor ENFOCADO (donde está el mouse):
+        -- por eso solo funcionaba con el cursor en el XENEON. Fijado aquí para todo touchscreen (solo hay uno).
+        -- El toque no mueve el cursor; solo da foco a la ventana tocada y vuelve a seguir al mouse al moverlo.
+        touchdevice        = {
+            output = "DP-3",
+        },
     },
 
     binds = {

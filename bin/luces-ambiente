@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# Barra de luces del OSD (11-12): una perilla día↔noche para luz1 (foco) y luz2 (tira del monitor). El clóset (luz3) no entra.
-#   luces-ambiente set 0..1   1 = día (el azul de siempre) · 0 = noche (blanco cálido tenue). Pasa POR ENCIMA del candado
+# Barra de luces del OSD (11-12; arriba/abajo cambiados 11-19 a pedido de Ovi): perilla para luz1 (foco) y luz2 (tira del monitor). El clóset (luz3) no entra.
+#   luces-ambiente set 0..1   1 = arriba = luz de fondo chill (azules fijos, foco 100 % y tira 20 %) · 0 = abajo = luz clara para ver el cuarto
+#                             (blanco neutro, las dos al 100 %). Pasa POR ENCIMA del candado
 #                             (mover la barra es una acción tuya a propósito; el candado frena lo automático).
 #   luces-ambiente get        imprime el valor guardado
 #   luces-ambiente leer       lee las luces de verdad y estima la posición de la barra (nada si no encaja con la ruta día↔noche)
@@ -12,15 +13,17 @@ from pathlib import Path
 ESTADO = Path.home() / ".local/state/luces-ambiente"
 VALOR, MOSTRAR = ESTADO / "valor", ESTADO / "mostrar"
 FIJOS = Path.home() / ".config/govee/fijos.json"
-# paradas (v, rgb) por luz: día = fijos de siempre → blanco frío suave → blanco cálido → noche cálida tenue
-NOCHE = {"luz1": (255, 176, 96), "luz2": (255, 138, 58)}
-BRILLO_NOCHE = 20
+# paradas (v, rgb) por luz: abajo = blanco claro → blanco frío suave → arriba = azules fijos de siempre
+CLARA = {"luz1": (255, 236, 214), "luz2": (255, 228, 200)}
+BRILLO_ARRIBA = {"luz1": 100, "luz2": 20}  # como estaban el 11-19 (el «chill» de Ovi)
+BRILLO_CLARA = 100
+def brillo_de(luz, v): return round(BRILLO_CLARA + (BRILLO_ARRIBA[luz] - BRILLO_CLARA) * v)
 def hex2rgb(h): h = h.lstrip("#"); return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
 def mezcla(a, b, t): return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 def color(luz, v):
     fijos = json.loads(FIJOS.read_text()) if FIJOS.exists() else {}
     dia = hex2rgb(fijos.get(luz, "0000ff"))
-    paradas = [(0.0, NOCHE[luz]), (0.30, (255, 214, 170)), (0.60, (190, 196, 255)), (1.0, dia)]
+    paradas = [(0.0, CLARA[luz]), (0.45, (200, 205, 255)), (1.0, dia)]
     for (v0, c0), (v1, c1) in zip(paradas, paradas[1:]):
         if v <= v1: return mezcla(c0, c1, (v - v0) / (v1 - v0))
     return dia
@@ -38,7 +41,7 @@ def estima():
     mejor = None
     for i in range(101):
         v = i / 100; r = color("luz1", v)
-        err = sum(abs(r[k] - rgb[k]) for k in range(3)) / 3 + 1.5 * abs(BRILLO_NOCHE + (100 - BRILLO_NOCHE) * v - st["brightness"])
+        err = sum(abs(r[k] - rgb[k]) for k in range(3)) / 3 + 1.5 * abs(brillo_de("luz1", v) - st["brightness"])
         if mejor is None or err < mejor[0]: mejor = (err, v)
     return mejor[1] if mejor[0] < 60 else None
 def main():
@@ -57,13 +60,13 @@ def main():
     if cmd == "set":
         v = max(0.0, min(1.0, float(a[1]))); VALOR.write_text(f"{v:.4f}")
         g = govee(); luces = g.load()
-        brillo = round(BRILLO_NOCHE + (100 - BRILLO_NOCHE) * v)
         for luz in ("luz1", "luz2"):
             if luz not in luces: continue
             r, gg, b = color(luz, v); ip = luces[luz]["ip"]
             g.send(ip, "turn", {"value": 1})
             g.send(ip, "colorwc", {"color": {"r": r, "g": gg, "b": b}, "colorTemInKelvin": 0})
-            g.send(ip, "brightness", {"value": max(1, min(100, brillo))})
+            time.sleep(0.15)  # la tira H6609 se traga el brillo si llega pegado al color
+            g.send(ip, "brightness", {"value": max(1, min(100, brillo_de(luz, v)))})
         # en Zangetsu (Nero por voz): que la barra de la PC se mueva sola y se muestre
         if socket.gethostname().lower() == "zangetsu":
             subprocess.Popen(["ssh", "-o", "ConnectTimeout=3", "-o", "BatchMode=yes", "pc", f"~/.local/bin/luces-ambiente sync {v:.4f}"],

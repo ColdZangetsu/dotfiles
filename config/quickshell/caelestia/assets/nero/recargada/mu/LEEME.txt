@@ -1,0 +1,3 @@
+Nero música (11-21): hojas de sprites de Veo copiadas de /mnt/Compartido/Nero/diseno-fable/nero-musica/boceto/assets
+(veo-lg, veo-asus, veo-consola = XENEON en px físicos, y sus veo-fija-*). Metadatos (n, cols, celda) en
+Recargada.qml (hojaMu) = assets/veo.js, veo-asus.js, veo-mas.js. Bucle ida y vuelta a 12 cuadros/s.

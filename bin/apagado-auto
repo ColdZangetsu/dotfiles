@@ -50,6 +50,10 @@ ocupada() {
     (( MBS >= 1 )) && r+=(descarga)
     (( CPU > 15 )) && r+=(cpu)
     [ -z "$PRUEBA" ] && [ -n "$(find "$HOME"/.claude/projects -name '*.jsonl' -mmin -15 2>/dev/null | head -1)" ] && r+=(claude)
+    # 11-23: agentes esperando un trabajo largo no escriben transcript → contar sus trabajos pesados
+    # (systemd-run --user --scope) y las tareas en segundo plano de Claude (/tmp/claude-$UID/*/tasks/*.output recientes)
+    [ -z "$PRUEBA" ] && systemctl --user list-units 'run-*.scope' --state=running --no-legend --plain 2>/dev/null | grep -q . && r+=(trabajo)
+    [ -z "$PRUEBA" ] && [ -n "$(find /tmp/claude-"$(id -u)" -path '*/tasks/*.output' -mmin -15 2>/dev/null | head -1)" ] && r+=(claude)
     echo "${r[*]}"
 }
 

@@ -14,7 +14,8 @@ GPU: RTX 5070 (NVIDIA). Dual boot con Windows 11 vía Limine + Secure Boot.
 | `bin/` | `~/.local/bin/` | Mis scripts: modo trabajo/casa, monitores, wallmux, govee, xodus, etc. |
 | `systemd-user/` | `~/.config/systemd/user/` | Servicios y timers de usuario |
 | `local-share/` | `~/.local/share/` | `caelestia-permon/build.py`: arma la copia parchada de Caelestia (colores por monitor, bloqueo Eclipse, kanji…) |
-| `sistema/etc/` | `/etc/` | greetd (greeter de Makima), Limine, reglas udev del teclado, sshd |
+| `sistema/etc/` | `/etc/` | greetd (greeter de Makima), Limine, reglas udev del teclado, Wake-on-LAN, regla de polkit para que la barra busque Wi-Fi |
+| `sistema/usr-local-bin/` | `/usr/local/bin/` | `reinicio-remoto` |
 | `paquetes-repo.txt` | | `pacman -Qqen` (repos oficiales + CachyOS) |
 | `paquetes-aur.txt` | | `pacman -Qqem` (AUR) |
 | `flatpaks.txt` | | Flatpaks |
@@ -44,6 +45,7 @@ Donde un script necesita la IP del servidor dice `ZANGETSU_IP`: hay que cambiarl
    ```sh
    systemctl --user daemon-reload
    systemctl --user enable --now wallmux awww-daemon widgets-escritorio caelestia-permon.path govee-fondo.path
+   systemctl --user enable --now nero-vigias.timer nero-vigia-juego   # gemas y «Nero recargada» de la barra Tsuka
    ```
 6. Fondos: bajar los videos del Release a `/mnt/Compartido/Nero/fondos` (o donde sea) y asignarlos con `wallmuxctl`.
    **No** meterlos a la biblioteca de wallmux, porque los recodifica a 4:2:0.
@@ -64,3 +66,14 @@ Donde un script necesita la IP del servidor dice `ZANGETSU_IP`: hay que cambiarl
 - **Fondos y GPU**: en Linux, 3 videos a 60 fps gastan ~+33 W contra ~+14 W en Windows. Por eso los de 30 fps.
 - **Greeter**: greetd + Hyprland mínimo (`/etc/greetd/makima/`), con un video de Makima en loop; el reloj y la contraseña salen solo en el ASUS.
 - **Fastfetch**: logo de Nero, "TERMINAL ONLINE".
+- **Barra Tsuka + Saya** (la espada, diseño propio): reemplaza la barra de Caelestia. Código en
+  `config/quickshell/caelestia/modules/{tsuka,saya}/`, notas en `TSUKA-SAYA.md`. Interruptores en `~/.config/caelestia/tsuka.json`
+  (`{"activa": false}` = volver a la barra de Caelestia). El ojo/logo de Nero cambia según `~/.local/state/nero/estado` (`nero-estado`);
+  `nero-vigia-juego` le dice si hay juego a pantalla completa.
+- **Barra alterna Zangetsu TYBW** (`modules/tybw/`, ver su `LEEME.md`): turna con Tsuka según el fondo (`"barra": "turno"` en tsuka.json),
+  clic medio en Tsuka o `qs -c caelestia ipc call tybw turnar`. Volver solo a Tsuka: `"barra": "tsuka"`.
+- **Nero suelta** (`modules/nerosuelta/`): mascota de escritorio tipo Shimeji. **Sus hojas de sprites (`assets/nero/suelta/`, ~50 MB)
+  y las de Veo (`assets/nero/veo/`) no están aquí** por pesadas: sin ellas no sale (apagarla: `"neroSuelta": false`). Super+Ctrl+N la esconde.
+- **Si una actualización de Caelestia borra los parches**: `caelestia-permon/update.sh` rehace `~/.config/quickshell/caelestia` desde
+  `/etc/xdg`; como esa carpeta tiene git local, `git -C ~/.config/quickshell checkout -- caelestia/` los recupera (o volver a copiar de aquí).
+- **Rollo** (mi terminal de Claude, Super+A / Super+C en `hypr-user.lua`) es otro proyecto y no está en este respaldo.

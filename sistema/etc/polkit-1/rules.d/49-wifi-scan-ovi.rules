@@ -1,0 +1,7 @@
+// Nero 2026-11-18: deja que Caelestia busque redes Wi-Fi sin pedir contraseña.
+// (uwsm lanza la barra desde el systemd de usuario y polkit no la ve como sesión activa)
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.wifi.scan" && subject.user == "ovi") {
+        return polkit.Result.YES;
+    }
+});

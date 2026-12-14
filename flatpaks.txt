@@ -1,2 +1,4 @@
 com.overwolf.curseforge
+org.prismlauncher.PrismLauncher
+org.telegram.desktop
 sh.cider.Cider

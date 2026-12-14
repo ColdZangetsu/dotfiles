@@ -54,8 +54,10 @@ nero-estado            # imprime el actual
 ```
 `escribio` vuelve solo a `vigila` a los 15 min, o al empuñar la barra > 0.7 s (se da por leído), o con clic al ojo.
 `trabaja` caduca a las 3 h (por si el bot se queda a medias). Desde Zangetsu: `ssh pc nero-pc 'nero-estado escribio "…"'`.
+Quién lo mueve (11-18): la Nero de Rollo (nero-terminal `rollo/app/linux/ojo`, ganchos de su sesión; apagar con `touch ~/.local/state/nero/ojo-rollo-apagado`) y la de WhatsApp (bot `ojoPC` → `~/.local/bin/nero-ojo-zangetsu`; apagar con `touch ~/.local/state/nero/ojo-zangetsu-apagado`). Cada una solo toma el ojo si está libre o es suyo.
 
 ## Ojo
+- 11-18: el ojo ahora es «la rendija» a color (Rendija.qml) y el logo su cara; ver TSUKA-SAYA.md (`"ojoRendija": false` regresa el v3).
 - `~/.local/share/caelestia-permon/update.sh` hace `rm -rf caelestia/` al actualizarse Caelestia: Tsuka se recupera con
   `git -C ~/.config/quickshell checkout -- caelestia/` (igual que los demás parches Fable).
 - Fuentes: Anton, Inter (`~/.local/share/fonts/inter`, v4.1 de rsms/inter), Yuji Boku (`~/.local/share/fonts/pincel`).
